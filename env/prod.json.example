@@ -1,0 +1,4 @@
+{
+  "AURA_API_BASE_URL": "https://api.aura.noxum.io/api/v1",
+  "AURA_WS_BASE_URL": "wss://api.aura.noxum.io/realtime"
+}

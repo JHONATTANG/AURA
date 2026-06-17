@@ -1,0 +1,117 @@
+// AURA — Esquema de datos (MCD §3.2). Neon PostgreSQL.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  fullName      String   @map("full_name")
+  emailVerified Boolean  @default(false) @map("email_verified")
+  role          String   @default("owner")
+  createdAt     DateTime @default(now()) @map("created_at")
+  devices       Device[]
+  refreshTokens RefreshToken[]
+  pushTokens    PushToken[]
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  tokenHash String   @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  revoked   Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("refresh_tokens")
+}
+
+model PushToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  fcmToken  String   @map("fcm_token")
+  platform  String
+  updatedAt DateTime @default(now()) @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, fcmToken])
+  @@map("push_tokens")
+}
+
+model Device {
+  id           String        @id @default(uuid())
+  serial       String        @unique
+  claimSecret  String        @map("claim_secret")
+  apiKeyHash   String        @map("api_key_hash")
+  ownerId      String?       @map("owner_id")
+  name         String?
+  model        String        @default("AURA-M")
+  firmwareVer  String?       @map("firmware_ver")
+  claimedAt    DateTime?     @map("claimed_at")
+  wifiSsid     String?       @map("wifi_ssid")
+  lastSeenAt   DateTime?     @map("last_seen_at")
+  online       Boolean       @default(false)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  owner        User?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  config       DeviceConfig?
+  telemetry    Telemetry[]
+  events       Event[]
+  alerts       Alert[]
+  @@map("devices")
+}
+
+model DeviceConfig {
+  deviceId  String   @id @map("device_id")
+  config    Json
+  version   BigInt   @default(1)
+  updatedBy String   @map("updated_by")
+  updatedAt DateTime @default(now()) @map("updated_at")
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  @@map("device_configs")
+}
+
+// Telemetría inmutable. En producción: particionar por mes + BRIN sobre time
+// (Prisma no gestiona particiones; ver migración SQL en prisma/migrations).
+model Telemetry {
+  deviceId    String   @map("device_id")
+  time        DateTime
+  temperature Float?
+  humidity    Float?
+  waterLevel  Float?   @map("water_level")
+  ph          Float?
+  ec          Float?
+  pumpOn      Boolean? @map("pump_on")
+  fanOn       Boolean? @map("fan_on")
+  lightOn     Boolean? @map("light_on")
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  @@id([deviceId, time])
+  @@map("telemetry")
+}
+
+model Event {
+  id       BigInt   @id @default(autoincrement())
+  deviceId String   @map("device_id")
+  time     DateTime @default(now())
+  type     String
+  severity String
+  message  String
+  device   Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  @@map("events")
+}
+
+model Alert {
+  id             BigInt    @id @default(autoincrement())
+  deviceId       String    @map("device_id")
+  parameter      String
+  status         String
+  openedAt       DateTime  @default(now()) @map("opened_at")
+  closedAt       DateTime? @map("closed_at")
+  resolutionNote String?   @map("resolution_note")
+  device         Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  @@map("alerts")
+}
